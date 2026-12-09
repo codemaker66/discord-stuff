@@ -1,16 +1,22 @@
 # Dopa's Discord Purifier ✨
 
-Wipe every message *you* sent in a DM, group or server — gently, in a few clicks.
+Wipe *your* messages from any DM, group or server channel — gently, in a few clicks.
 Nothing else is touched.
 
-<p align="center"><img src="docs/img/purging.webp" alt="The purifier panel mid-purge next to its log window, inside Discord" width="720"></p>
+<p align="center"><img src="docs/img/purging.webp" alt="The Purifier panel at work next to its log window, inside Discord" width="720"></p>
 
 ## Get it
 
 **→ [codemaker66.github.io/discord-stuff](https://codemaker66.github.io/discord-stuff/)**
 
 That page works out which browser you're on, walks you through the two-minute setup,
-and ticks itself off once the purifier is installed. It's also the link to send a friend.
+and ticks itself off once the purifier is installed.
+
+**Use the Discord app on Windows 10/11?**
+[Download `DopasPurifierSetup.exe`](https://github.com/codemaker66/discord-stuff/releases/latest/download/DopasPurifierSetup.exe) —
+it sets up Vencord, a popular Discord mod, with the purifier built in, keeps your settings, and
+uninstalls from the same app. If Windows says it protected your PC, press **More info**, then
+**Run anyway**. Client mods are against Discord's terms, so use it at your own discretion.
 
 Already have Tampermonkey or Violentmonkey?
 [Install the script directly](https://raw.githubusercontent.com/codemaker66/discord-stuff/main/dist/dopas-discord-purifier.user.js) —
@@ -25,8 +31,8 @@ and asks before updating itself.
 
 - **Open a chat, press Purify** — it counts your messages first, so the confirm says exactly how many.
 - **Hold to purify** — no accidental clicks.
-- **Many chats**: tick DMs, groups and server channels (threads and forum posts included), then purge them in one go.
-- **Shield** anyone and their chat is immune. Bardo and Dopa are shielded from the start ♡
+- **Many chats**: pick DMs, groups and server channels (threads and forum posts included), then purify them in one go.
+- **Shield** anyone and your DM with them is immune. Bardo and Dopa are shielded from the start ♡
 - Paces itself to Discord's rate limits (about 40 messages a minute), pauses and resumes,
   and tells you honestly what was skipped.
 
