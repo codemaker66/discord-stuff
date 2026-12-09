@@ -13,7 +13,7 @@ repository's releases, the same way official Vencord updates from Vendicated's.
 | `vencord.json` | The pin: the exact Vencord commit we build, and the pinned official Vencord installer CLI (v1.4.2, by URL, size and sha256). |
 | `build-vencord.mjs` | Builds Vencord at the pin with `dist/vencord/dopasPurifier/` inside. `--follow` checks and moves the pin. |
 | `release.mjs` | Publishes one GitHub release with everything in it. |
-| `release-order.mjs` | Tells `release.mjs` whether a commit may become the latest release (never one the latest already contains). Tested by `node --test desktop/release-order.test.mjs`. |
+| `release-order.mjs` | Tells `release.mjs` whether a commit may become the latest release (never one the latest already contains), and whether friends' copies would see it (only a commit that `main` holds). Tested by `node --test desktop/release-order.test.mjs`. |
 | `RELEASE_NOTES.md` | The release notes template (`{{VERSION}}`, `{{VENCORD}}`, `{{HASH}}`, `{{DATE}}`). |
 | `installer/` | The installer app (Tauri v2), built to `installer/dist-exe/DopasPurifierSetup.exe`. |
 | `../.github/workflows/desktop.yml` | Runs all of the above on GitHub Actions. |
@@ -58,12 +58,17 @@ commit and take every friend back to the older build.
 
 ## Releasing by hand
 
+A push to main releases by itself, so this is for when Actions cannot. **Release from main.** A
+release cut from a branch that main does not hold reaches nobody: friends' copies call themselves
+up to date (see [why](#why-the-hash-must-end-the-release-name)), and only running the installer
+again fetches it. `release.mjs` refuses such a commit.
+
 You need Node 22, git and the GitHub CLI signed in (`gh auth status`). The installer also needs
-Rust stable (MSVC) and WebView2. Run these from the repository root:
+Rust stable (MSVC) and WebView2. Run these from the repository root, on main:
 
 ```sh
 npm run build && npm run check          # dist/ must match src/, the plugin especially
-git push                                # the release commit must be on GitHub (see below)
+git push                                # the release commit must be on main, on GitHub (see below)
 hash=$(git rev-parse HEAD | cut -c1-7)
 node desktop/build-vencord.mjs --hash $hash --remote codemaker66/discord-stuff \
   --work E:/claude/vencord-build/vencord --out desktop/out --pnpm-dirs E:/claude/vencord-build/pnpm
@@ -88,6 +93,9 @@ node desktop/release.mjs --out desktop/out --exe desktop/installer/dist-exe/Dopa
   build's hash, and an existing tag. It releases nothing when the latest desktop release already
   contains the commit (compared on GitHub, so a shallow clone is fine), and refuses when it
   cannot find out. It checks afterwards that `releases/latest` is the new release.
+- `release.mjs` also refuses a commit that main does not hold, and says how many commits are
+  missing there. `--allow-unmerged` releases it anyway, for a build that only people who run the
+  installer should get; `--dry-run` shows which of the two a real run would do.
 
 ## The pin and the daily sync
 
@@ -119,20 +127,32 @@ with *Run workflow*.
 ## Why the hash must end the release name
 
 A friend's Vencord was built with `VENCORD_REMOTE=codemaker66/discord-stuff` and
-`VENCORD_HASH=<hash>`. Its updater (`src/main/updater/http.ts` in Vencord) does three things:
+`VENCORD_HASH=<hash>`. Its updater (`src/main/updater/http.ts` and `src/utils/updater.ts` in
+Vencord) works in this order, each time Discord starts:
 
-- It reads `https://api.github.com/repos/codemaker66/discord-stuff/releases/latest` and takes
-  **the last space-separated word of the release name** as that release's build hash. If that
-  word differs from its own `VENCORD_HASH`, an update is available.
-- It downloads every asset whose name starts with `patcher.js`, `preload.js`, `renderer.js` or
-  `renderer.css` into its `dist` folder.
-- It shows a changelog from `/compare/<its hash>...HEAD` on this repository.
+1. It reads `https://api.github.com/repos/codemaker66/discord-stuff/releases/latest` and takes
+   **the last space-separated word of the release name** as that release's build hash. If that
+   word is its own `VENCORD_HASH`, it stops there.
+2. Otherwise it asks GitHub for `/compare/<its hash>...HEAD` on this repository. `HEAD` is the
+   default branch, main. **Only when that lists at least one commit does it call itself out of
+   date.** Those commits are also the changelog it shows.
+3. Then it downloads every asset whose name starts with `patcher.js`, `preload.js`, `renderer.js`
+   or `renderer.css` into its `dist` folder, and asks for a restart of Discord.
 
 So:
 
 - The last word of the title must be exactly the hash the files were built with. If it is
   anything else, every friend sees an update forever, even right after updating.
-- The commit must be on GitHub, or the changelog call fails. `release.mjs` checks this.
+- **The released commit must be on main.** When it is on a branch that main does not hold, step 2
+  lists no commits and every installed copy calls itself up to date. Nobody gets the release
+  until main holds the commit, or until they run the installer again (its Update button fetches
+  the latest release whatever branch it came from). This happened to 4.2.1 on 9 Dec 2026: it was
+  released by hand from a branch two commits ahead of main, an installed 4.2.0 saw "0 changes",
+  and the same copy updated itself 14 seconds after its next start once main held the commit.
+  `release.mjs` refuses such a commit unless it is given `--allow-unmerged`.
+- The commit must be on GitHub, or the compare call fails and the copy never updates.
+  `release.mjs` checks this. (For the same reason a local trial build with a made-up hash stays
+  as it is, which is handy for trying a build in Discord Canary.)
 - Every desktop release must be the latest release (`--latest`), and no other release in this
   repository may take that spot.
 - No other asset may have a name that starts with those four prefixes.

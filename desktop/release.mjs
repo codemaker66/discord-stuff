@@ -6,21 +6,26 @@
 //       [--repo <owner/repo>]   default: $GITHUB_REPOSITORY, else package.json's purifier.repo
 //       [--target <full sha>]   the commit to tag; default: HEAD when it is the build's hash
 //       [--notes <file>]        default: desktop/RELEASE_NOTES.md
+//       [--allow-unmerged]      release a commit the default branch does not hold yet. Friends'
+//                               copies will NOT update to it by themselves (desktop/README.md).
 //       [--dry-run]             print the gh command and the rendered notes; change nothing
 //
 // Tag desktop-v<version>-<hash>, title "Dopa's Discord Purifier <version> for the Discord app ·
 // Vencord <label> · <hash>". The title must END with the hash: a friend's Vencord updater
-// (src/main/updater/http.ts) reads releases/latest, takes the last word of its name as the
-// build hash and updates when it differs from its own. SHA256SUMS.txt is recomputed over every
-// asset, the installer included. A real run needs the gh CLI, signed in. A commit that the latest
-// desktop release already contains is not released (exit 0): see release-order.mjs.
+// (src/main/updater/http.ts) reads releases/latest and takes the last word of its name as the
+// build hash. When that is not its own, it asks GitHub which commits the default branch has that
+// it lacks, and updates only if there is at least one. So the released commit must be on the
+// default branch, and a commit that is not is refused unless --allow-unmerged says to go ahead.
+// SHA256SUMS.txt is recomputed over every asset, the installer included. A real run needs the gh
+// CLI, signed in. A commit that the latest desktop release already contains is not released
+// (exit 0). Both rules are in release-order.mjs.
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { parseArgs } from 'node:util';
 import { fileURLToPath } from 'node:url';
-import { releaseOrder } from './release-order.mjs';
+import { releaseOrder, onDefaultBranch } from './release-order.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.join(here, '..');
@@ -40,6 +45,7 @@ const { values: args } = parseArgs({
     repo: { type: 'string' },
     target: { type: 'string' },
     notes: { type: 'string' },
+    'allow-unmerged': { type: 'boolean', default: false },
     'dry-run': { type: 'boolean', default: false },
     help: { type: 'boolean', short: 'h', default: false },
   },
@@ -175,6 +181,16 @@ else {
         fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `### Not released: ${tag}\n\n${order.reason}, so friends keep the newer build.\n`);
       }
       process.exit(0);
+    }
+    // Friends' copies only see a release whose commit the default branch holds.
+    const reach = onDefaultBranch({ repo, target, api: (endpoint, jq) => capture('gh', ['api', endpoint, '--jq', jq]) });
+    if (reach.error) problem(`${reach.error}: not releasing without knowing whether friends' copies would see it`);
+    else if (reach.on) console.log(`Reach: ${reach.reason}, so friends' copies will see this release.`);
+    else if (args['allow-unmerged']) {
+      console.warn(`! ${reach.reason}: releasing anyway (--allow-unmerged). Friends' copies will not update to it by themselves until ${reach.branch} holds it; running the installer again does fetch it.`);
+    } else {
+      problem(`${reach.reason}, so friends' copies would not update to this release by themselves (their Vencord only reports an update when ${reach.branch} has commits their build lacks). ` +
+        `Merge it into ${reach.branch} first, where a push releases by itself, or pass --allow-unmerged to release it anyway`);
     }
   }
   const existing = capture('gh', ['release', 'view', tag, '--repo', repo, '--json', 'url', '--jq', '.url']);

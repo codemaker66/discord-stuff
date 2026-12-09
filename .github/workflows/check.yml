@@ -16,6 +16,8 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - name: dist/ and docs/ match src/
         run: npm run check
+      - name: release rules
+        run: node --test desktop/release-order.test.mjs
       - name: purifier end-to-end
         run: npm test
       # Timing budgets flake on shared runners, so they are logged here and never fail the build.
