@@ -1,0 +1,45 @@
+# The installer is built on Windows before a change to it can merge, with the size check on:
+# DopasPurifierSetup.exe is exactly 6,986,666 bytes on purpose, which reads 6.66 MB
+# (desktop/installer/scripts/pad-exe.mjs). The exe is kept for a week as an artifact, so the very
+# file a pull request would ship can be tried first. Releases are built by desktop.yml, where a build
+# too big to pad only warns.
+name: installer
+on:
+  pull_request:
+    paths:
+      - desktop/installer/**
+      - .github/workflows/installer.yml
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: desktop/installer
+    steps:
+      - uses: actions/checkout@v5
+      - name: Rust stable (MSVC)
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: desktop/installer/src-tauri
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: desktop/installer/package-lock.json
+      - run: npm ci
+      - name: build, and insist on the size
+        run: npm run build:exe -- --strict-size
+      - uses: actions/upload-artifact@v7
+        with:
+          name: installer
+          path: desktop/installer/dist-exe/DopasPurifierSetup.exe
+          if-no-files-found: error
+          retention-days: 7

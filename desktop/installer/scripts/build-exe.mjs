@@ -1,13 +1,16 @@
-// Builds the release DopasPurifierSetup.exe (no MSI/NSIS bundle) and copies it
-// to dist-exe/. Respects CARGO_TARGET_DIR when it is set.
-//   npm run build:exe
+// Builds the release DopasPurifierSetup.exe (no MSI/NSIS bundle), copies it to dist-exe/ and pads
+// that copy to exactly 6,986,666 bytes, which reads 6.66 MB (pad-exe.mjs). Respects
+// CARGO_TARGET_DIR when it is set.
+//   npm run build:exe                    a build too big to pad is left as it is, with a warning
+//   npm run build:exe -- --strict-size   ...and that is an error (what a pull request's build uses)
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { padExe, readsAs, TARGET_BYTES } from './pad-exe.mjs';
 
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const root =path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const exeName = 'DopasPurifierSetup.exe';
 
 const r = spawnSync('npx', ['tauri', 'build', '--no-bundle'], { cwd: root, stdio: 'inherit', shell: true });
@@ -29,6 +32,22 @@ const outDir = path.join(root, 'dist-exe');
 fs.mkdirSync(outDir, { recursive: true });
 const out = path.join(outDir, exeName);
 fs.copyFileSync(built, out);
+// The copy friends get is padded to one exact size, so that it reads 6.66 MB (pad-exe.mjs).
+// Cargo's own output is never touched, so building twice pads once.
+const pad = padExe(out);
 const bytes = fs.readFileSync(out);
 const sha = createHash('sha256').update(bytes).digest('hex');
-console.log(`\n${path.relative(process.cwd(), out)}  ${bytes.length} bytes (${(bytes.length / 1048576).toFixed(2)} MiB)\nsha256 ${sha}`);
+const shown = readsAs(bytes.length);
+console.log(`\n${path.relative(process.cwd(), out)}  ${bytes.length} bytes (${(bytes.length / 1048576).toFixed(2)} MiB)`);
+console.log(`built ${pad.built} bytes, ${pad.added ? `padded with ${pad.added}` : 'not padded'}; reads ${shown.windows} in Windows, ${shown.github} on GitHub and in Discord`);
+console.log(`sha256 ${sha}`);
+if (pad.over) {
+  const msg = `the build is ${pad.over} bytes over the ${TARGET_BYTES} it is padded to, so the file does not read 6.66 MB. Make it smaller, or see scripts/pad-exe.mjs`;
+  if (process.argv.includes('--strict-size')) {
+    console.error(`\nbuild:exe: ${msg}`);
+    process.exit(1);
+  }
+  // A release is never held up for this: say so where it will be seen, and carry on.
+  console.warn(`\n! ${msg}`);
+  if (process.env.GITHUB_ACTIONS) console.log(`::warning title=Installer size::${msg}`);
+}

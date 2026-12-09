@@ -24,7 +24,8 @@ repository's releases, the same way official Vencord updates from Vendicated's.
 - Title `Dopa's Discord Purifier <version> for the Discord app · Vencord <label> · <hash>`.
 - `patcher.js`, `preload.js`, `renderer.js` and `renderer.css`, with their `.map` and `.LEGAL.txt`
   files. This is Vencord's standalone build with the purifier inside.
-- `DopasPurifierSetup.exe`, the installer.
+- `DopasPurifierSetup.exe`, the installer. It is exactly 6,986,666 bytes, which reads 6.66 MB
+  (see `installer/README.md`).
 - `build.json`: `{"purifier": "4.2.0", "vencord": "v1.15.16", "hash": "1a2b3c4", "builtAt": "<ISO time>"}`.
 - `SHA256SUMS.txt`, with one `<sha256>  <name>` line for every other file. Check them with `sha256sum -c SHA256SUMS.txt`.
 
