@@ -38,5 +38,8 @@ windows-sys = { version = "0.61", features = [
 [profile.release]
 codegen-units = 1
 lto = true
-opt-level = "s"
+# "z" (smallest code) builds about 6.0 MB here; "s" built 6.9 MB, and 7.2 MB with GitHub's newer
+# compiler. The exe is then padded to exactly 6,986,666 bytes so it reads 6.66 MB
+# (scripts/pad-exe.mjs), and a megabyte of room keeps that true as compilers and crates move.
+opt-level = "z"
 strip = true
