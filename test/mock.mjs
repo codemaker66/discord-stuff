@@ -105,7 +105,7 @@ export function buildWorld({ showcase = false, crowd = null, bulk = null, names 
     const list = messages[c.id];
     if (list && list.length) c.last_message_id = list[list.length - 1].id;
   }
-  const accounts = { 'mock-token.abc': me, 'mock-token.b': me2 };
+  const accounts = { 'mock-token.abc': me, 'mock-token.b': me2, [DESKTOP_TOKEN]: me, [DESKTOP_TOKEN_2]: me2 };
   const world = { me, me2, accounts, users, guilds, channels, messages, relationships };
   if (crowd) addCrowd(world, crowd);
   for (const [cid, n] of Object.entries(bulk || {})) addOld(world, cid, n);
@@ -467,6 +467,15 @@ function appHtml(world, path, { light = false } = {}) {
 
 export const TOKEN = 'mock-token.abc';
 
+// The Discord app's world (openDiscord's desktop option). A login there is shaped like Discord's real
+// ones, its first part the account's id in base64, and lives only in Discord's own auth store. Storage
+// holds SCRAMBLED instead: what Electron's safeStorage leaves there, which only the PC that wrote it
+// can open. Real ones start with this same marker.
+const loginFor = (id) => `${Buffer.from(String(id)).toString('base64url')}.GmOcK1.desktop-mock-signature_${id}`;
+export const DESKTOP_TOKEN = loginFor('1000'); // world.me
+export const DESKTOP_TOKEN_2 = loginFor('1001'); // world.me2
+export const SCRAMBLED = 'dQw4w9WgXcQ:AQAAANCMnd8BFdERjHoAwE/Cl+sBAAAAbW9jaytzY3JhbWJsZWQvbG9naW4==';
+
 // The version whose news an ordinary test's person has already seen (prefs.seenVersion), so only a
 // test that seeds an older blob sees the one-time "New look~" line.
 export const SEEN_VERSION = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version.split('.').slice(0, 2).join('.');
@@ -484,6 +493,14 @@ export const SEEN_VERSION = JSON.parse(readFileSync(new URL('../package.json', i
 //   firstRun     no prefs at all, so the welcome shows.
 //   pageClockMs  the PC's clock this far ahead of Discord's (negative: behind). Only the page's
 //                Date.now() moves; the mock's ids and its serverDate keep this process's time.
+//   desktop      the Discord app instead of a browser tab: storage holds only the scrambled login,
+//                and the real one (DESKTOP_TOKEN) is in Discord's own auth store, reached through
+//                webpack past modules that are not it. true, or { store: false } for an app whose
+//                auth store can't be found, { storage: 'plain' } to leave opts.token (or TOKEN)
+//                in storage beside the live store, or { key: 'Ay' } for a bundle that exports the
+//                store under that name instead of 'default'. window.__mockAuth = { token, id } is
+//                the live account: a test swaps it to switch accounts the way the app does.
+//                window.__mockWebpack.scans counts walks of the module cache.
 export async function openDiscord(browser, path = '/channels/4001/5001', opts = {}) {
   const context = await browser.newContext({
     permissions: opts.permissions || [],
@@ -500,6 +517,35 @@ export async function openDiscord(browser, path = '/channels/4001/5001', opts = 
   // Token (and, unless testing first run, "already welcomed") planted once in the top frame,
   // so tests can change them later the way Discord would.
   const prefs = opts.firstRun ? null : opts.prefs || { welcomed: true, seenVersion: SEEN_VERSION };
+  const desktop = opts.desktop ? { store: true, storage: 'scrambled', key: 'default', ...(opts.desktop === true ? {} : opts.desktop) } : null;
+  if (desktop) {
+    await page.addInitScript(({ live, id, scrambled, store, key }) => {
+      if (window.top !== window) return;
+      window.__mockAuth = { token: live, id };
+      window.__mockWebpack = { scans: 0 };
+      const auth = { getToken: () => window.__mockAuth.token, getId: () => window.__mockAuth.id, isAuthenticated: () => !!window.__mockAuth.token, addChangeListener() {} };
+      // What a walk of Discord's module cache meets besides the auth store: another module's
+      // getToken(), an empty module, one that throws when looked at (mid-load), a store not ready,
+      // a module that is just a long string, and one that is a function. The store itself is an
+      // enumerable getter on its module's exports, as webpack defines them, under the bundler's name.
+      const cache = {
+        101: { exports: { default: { getToken: () => 'bm90LWEtbG9naW4.vOiCe0.some-other-modules-token' } } },
+        102: { exports: null },
+        103: { exports: { get default() { throw new ReferenceError("Cannot access 'x' before initialization"); } } },
+        104: { exports: { getToken() { throw new Error('not ready'); }, getId: () => '1', isAuthenticated: () => false } },
+        ...(store ? { 105: { exports: Object.defineProperty({}, key, { enumerable: true, get: () => auth }) } } : {}),
+        106: { exports: 'x'.repeat(4000) },
+        107: { exports() { return null; } },
+      };
+      const chunks = [];
+      chunks.push = (entry) => {
+        if (entry && typeof entry[2] === 'function') { window.__mockWebpack.scans++; entry[2]({ c: cache }); }
+        return Array.prototype.push.call(chunks, entry);
+      };
+      window.webpackChunkdiscord_app = chunks;
+      try { if (!localStorage.getItem('tokens')) localStorage.setItem('tokens', JSON.stringify({ [id]: scrambled })); } catch {}
+    }, { live: DESKTOP_TOKEN, id: '1000', scrambled: SCRAMBLED, store: desktop.store, key: desktop.key });
+  }
   await page.addInitScript(({ t, prefs }) => {
     if (window.top !== window || sessionStorage.getItem('planted')) return;
     try {
@@ -507,7 +553,7 @@ export async function openDiscord(browser, path = '/channels/4001/5001', opts = 
       if (prefs) localStorage.setItem('dopa-purifier:prefs', JSON.stringify(prefs));
       sessionStorage.setItem('planted', '1');
     } catch {}
-  }, { t: opts.token || TOKEN, prefs });
+  }, { t: desktop && desktop.storage === 'scrambled' ? SCRAMBLED : opts.token || TOKEN, prefs });
   const pageErrors = [];
   page.on('pageerror', (e) => pageErrors.push(String(e)));
   page.on('console', (msg) => { if (msg.type() === 'error' && !/^Failed to load resource/.test(msg.text())) pageErrors.push('console: ' + msg.text()); });
