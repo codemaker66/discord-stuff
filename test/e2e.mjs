@@ -5,7 +5,7 @@ import { chromium, firefox, webkit } from 'playwright';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { openDiscord, injectUserscript, installMockDiscord, buildWorld, withTiming, addMine, TOKEN } from './mock.mjs';
+import { openDiscord, injectUserscript, installMockDiscord, buildWorld, withTiming, addMine, TOKEN, DESKTOP_TOKEN, DESKTOP_TOKEN_2 } from './mock.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const SRC = path.resolve(process.argv[2] || path.join(here, '../dist/dopas-discord-purifier.user.js'));
@@ -19,6 +19,15 @@ const engines = { chromium, firefox, webkit };
 const engine = engines[process.env.BROWSER || 'chromium'];
 if (!engine) throw new Error(`BROWSER must be one of ${Object.keys(engines).join(', ')}`);
 const browser = await engine.launch();
+// The first AudioContext in a browser process takes a second or more while the audio service
+// starts, and the page stalls for it. The confirm dialog makes one 240 ms after it opens, so the
+// first test to hold the button straight away had its hold straddle the stall and never land.
+// Take that hit here, once, so no test's outcome depends on which test ran before it.
+{
+  const warm = await browser.newPage();
+  await warm.evaluate(() => { try { return new (window.AudioContext || window.webkitAudioContext)().close(); } catch { return null; } });
+  await warm.close();
+}
 const results = [];
 
 async function test(name, fn) {
@@ -7886,6 +7895,85 @@ await test('T290 the panel offers no share or copy-link control anywhere', async
     order.push(await jPanel(page, (r) => r.activeElement && r.activeElement.dataset.act));
   }
   assert(order.join() === 'mute,minimize', `Tab from Dopa goes ${order.join()}`);
+  assert(pageErrors.length === 0, `page errors: ${pageErrors.join('; ')}`);
+  await context.close();
+});
+
+// The Discord app keeps the stored login scrambled (Electron's safeStorage): only Discord's own auth
+// store has the real one. A build that read storage first sent the scrambled copy and was told 401,
+// so in the app every chat read "Login not working".
+const loginKinds = (tokens) => [...new Set(tokens.map((t) => (t === DESKTOP_TOKEN ? 'live' : t === DESKTOP_TOKEN_2 ? 'live-2' : /^dQw4w9WgXcQ:/.test(t || '') ? 'scrambled' : `other(${String(t).slice(0, 14)})`)))].join(', ');
+const FOUND = () => /found|clear/i.test(document.querySelector('#dopa-purifier-host').shadowRoot.querySelector('[data-role="status"]').textContent);
+
+await test('T291 in the Discord app the panel uses Discord\'s live login, never the scrambled copy in storage', async () => {
+  const { page, stats, world, pageErrors, context } = await boot('/channels/4001/5001', { desktop: true });
+  assert((await text(page, '[data-role="target-name"]')) === 'general', `the chat is named: ${await text(page, '[data-role="target-name"]')}`);
+  await page.click('[data-act="scan"]');
+  await page.waitForFunction(FOUND);
+  assert((await heard(page)).startsWith('40 messages found'), `status: ${await status(page)}`);
+  assert(stats.tokens.length > 0 && loginKinds(stats.tokens) === 'live', `every request carries the live login: ${loginKinds(stats.tokens)}`);
+  // The auth store is looked for once and kept: reading the login again never walks Discord's modules again.
+  const scans = await page.evaluate(() => window.__mockWebpack.scans);
+  assert(scans === 1, `walked Discord's modules ${scans} times`);
+  await page.click('[data-act="purify"]');
+  await page.waitForSelector('.modal-layer[data-open="true"]');
+  assert(/@princess\.dopa/.test(await text(page, '.modal-who')), 'the dialog names the live account');
+  await holdConfirm(page);
+  await waitEnd(page);
+  assert(stats.deletes.length === 40 && mine(world, '5001').length === 0, `deleted ${stats.deletes.length}: ${await status(page)} · ${(await logText(page)).slice(-200)}`);
+  assert(loginKinds(stats.tokens) === 'live', `the purge carried ${loginKinds(stats.tokens)}`);
+  assert(pageErrors.length === 0, `page errors: ${pageErrors.join('; ')}`);
+  await context.close();
+});
+
+await test('T292 in the Discord app, when Discord\'s live login can\'t be found, nothing scrambled is sent and the panel says so', async () => {
+  const env = await openDiscord(browser, '/channels/4001/5001', { desktop: { store: false } });
+  await injectUserscript(env.page, source);
+  const { page, stats } = env;
+  await untilStatus(page, /^Login not working$/, 6000);
+  assert(await page.locator('[data-act="purify"]').isDisabled(), 'no purging an unread chat');
+  assert(/couldn't read this chat · No Discord login token found/.test(await logText(page)), `the log says no login was found: ${(await logText(page)).slice(-160)}`);
+  assert(stats.tokens.length === 0, `without a login nothing is sent, yet ${stats.tokens.length} request(s) went out carrying ${loginKinds(stats.tokens)}`);
+  assert(env.pageErrors.length === 0, `page errors: ${env.pageErrors.join('; ')}`);
+  await env.context.close();
+});
+
+// Storage is shared by every Discord tab, so it can hold another account's login than the one this
+// window is using. Discord's own store answers for this window, and for the account it switches to.
+await test('T293 Discord\'s live login wins over a plain one in storage, and follows an account switch without a reload', async () => {
+  const { page, stats, world, pageErrors, context } = await boot('/channels/4001/5001', { desktop: { storage: 'plain' }, token: 'mock-token.b' });
+  await page.click('[data-act="scan"]');
+  await page.waitForFunction(FOUND);
+  assert((await heard(page)).startsWith('40 messages found'), `counted as the live account, not storage's: ${await status(page)}`);
+  assert(loginKinds(stats.tokens) === 'live', `requests carried ${loginKinds(stats.tokens)}`);
+  const sent = stats.tokens.length;
+  await page.evaluate((token) => { window.__mockAuth = { token, id: '1001' }; }, DESKTOP_TOKEN_2);
+  // One press: the count notices the switch as it starts, and carries on as the new account.
+  await page.click('[data-act="scan"]');
+  await untilStatus(page, /5 messages found/, 10000);
+  assert(/5 messages found/.test(await heard(page)), `second account count: ${await status(page)}`);
+  assert(loginKinds(stats.tokens.slice(sent)) === 'live-2', `after the switch requests carried ${loginKinds(stats.tokens.slice(sent))}`);
+  await page.click('[data-act="purify"]');
+  await page.waitForSelector('.modal-layer[data-open="true"]');
+  assert(/@second\.acc/.test(await text(page, '.modal-who')), 'the dialog names the account switched to');
+  await holdConfirm(page);
+  await waitEnd(page);
+  assert(mine(world, '5001').length === 40 && world.messages['5001'].filter((m) => m.author.id === '1001').length === 0, 'only the second account was purged');
+  assert(await page.evaluate(() => window.__mockWebpack.scans) === 1, 'still one walk of Discord\'s modules');
+  assert(pageErrors.length === 0, `page errors: ${pageErrors.join('; ')}`);
+  await context.close();
+});
+
+// Discord's bundler names each module's exports, and the app loads that bundle fresh from the network:
+// the auth store is a default export today, and must still be found the day it is not.
+await test('T294 the live login is found whatever name Discord\'s bundler gave the auth store\'s export', async () => {
+  const { page, stats, pageErrors, context } = await boot('/channels/4001/5001', { desktop: { key: 'Ay' } });
+  assert((await text(page, '[data-role="target-name"]')) === 'general', `the chat is named: ${await text(page, '[data-role="target-name"]')}`);
+  await page.click('[data-act="scan"]');
+  await page.waitForFunction(FOUND);
+  assert((await heard(page)).startsWith('40 messages found'), `status: ${await status(page)}`);
+  assert(stats.tokens.length > 0 && loginKinds(stats.tokens) === 'live', `every request carries the live login: ${loginKinds(stats.tokens)}`);
+  assert(await page.evaluate(() => window.__mockWebpack.scans) === 1, 'one walk of Discord\'s modules');
   assert(pageErrors.length === 0, `page errors: ${pageErrors.join('; ')}`);
   await context.close();
 });

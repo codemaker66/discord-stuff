@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dopa's Discord Purifier
 // @namespace    https://github.com/dopameanie
-// @version      4.2.0
+// @version      4.2.1
 // @description  Cute bulk message purifier for Discord~ ✨ Wipe your own messages from any DM, group or server.
 // @author       Bardo & Dopa
 // @icon         data:image/webp;base64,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
@@ -19,7 +19,7 @@
 // ==/UserScript==
 
 (function () {
-  const VERSION = '4.2.0';
+  const VERSION = '4.2.1';
 
   // On the install page, just say hello so it can show "installed ✓".
   if (!/(^|\.)discord\.com$/.test(location.hostname)) {
@@ -56,16 +56,34 @@
   // token: what requests use. boundToken: the token `me`, guilds and counts belong to.
   const session = { token: null, boundToken: null, me: null, guilds: null };
 
-  // Discord deletes window.localStorage at startup, so read it through a fresh
-  // same-origin iframe; if the app has lifted it out of storage, ask Discord's own
-  // auth store via webpack. Never fire lifecycle events on Discord's window.
+  // The login comes from Discord's own auth store first: it is the account this window is using
+  // right now, which storage (shared by every Discord tab) may not be, and in the Discord app it is
+  // the only place the login can be read. Storage is the fallback, for a script that runs where
+  // Discord's modules can't be seen. Never fire lifecycle events on Discord's window.
+
+  // A login as Discord issues them: url-safe base64 parts joined by dots. The Discord app keeps a
+  // scrambled copy in storage ('dQw4w9WgXcQ:…', which only the app can open): that is not one, so it
+  // is never sent anywhere.
+  const isLogin = (t) => typeof t === 'string' && /^[\w-]+(?:\.[\w-]+)+$/.test(t);
+
+  // A login's first part is its account's id in base64: what tells the auth store from a look-alike.
+  function loginNames(token, id) {
+    try {
+      return atob(token.split('.')[0].replace(/-/g, '+').replace(/_/g, '/')) === String(id);
+    } catch {
+      return false;
+    }
+  }
+
+  // Discord deletes window.localStorage at startup, so storage is read through a fresh same-origin iframe.
   function readStoredToken() {
     const frame = document.createElement('iframe');
     frame.style.display = 'none';
     document.body.appendChild(frame);
     try {
       const raw = frame.contentWindow.localStorage.getItem('token');
-      return raw ? JSON.parse(raw) : null;
+      const token = raw ? JSON.parse(raw) : null;
+      return isLogin(token) ? token : null;
     } catch {
       return null;
     } finally {
@@ -73,31 +91,64 @@
     }
   }
 
-  function readWebpackToken() {
+  // Discord's auth store, among webpack's loaded modules: the one that answers getToken(), getId()
+  // and isAuthenticated(). Other modules have a getToken() of their own, so that alone is not it.
+  // Today it is a module's default export. Discord's bundler picks those names and the app loads
+  // the bundle fresh from the network, so when it is not there every other export is looked at too.
+  function findAuthStore() {
     const chunks = window.webpackChunkdiscord_app;
     if (!chunks || typeof chunks.push !== 'function') return null;
-    let token = null;
+    let exact = null; // its login names its own id
+    let likely = null; // shaped like the store, and holding a login
+    const weigh = (read) => {
+      try {
+        const store = read();
+        if (!store || typeof store.getToken !== 'function' || typeof store.getId !== 'function' || typeof store.isAuthenticated !== 'function') return;
+        const token = store.getToken();
+        if (!isLogin(token)) return;
+        if (loginNames(token, store.getId())) exact = store;
+        else if (!likely) likely = store;
+      } catch { /* a module still loading, or not the auth store */ }
+    };
+    const holdsExports = (mod) => !!mod && !!mod.exports && (typeof mod.exports === 'object' || typeof mod.exports === 'function');
     try {
       chunks.push([[Symbol('dopa')], {}, (req) => {
-        for (const mod of Object.values(req.c || {})) {
-          const exp = mod && mod.exports;
-          for (const candidate of [exp && exp.default, exp]) {
-            if (!candidate || typeof candidate.getToken !== 'function') continue;
-            try {
-              const t = candidate.getToken();
-              if (typeof t === 'string' && t) { token = t; return; }
-            } catch { /* not the auth store */ }
+        const mods = Object.values(req.c || {}).filter(holdsExports);
+        for (const mod of mods) {
+          if (exact) return;
+          weigh(() => mod.exports.default);
+          if (!exact) weigh(() => mod.exports);
+        }
+        for (const mod of mods) {
+          let keys = [];
+          try { keys = Object.keys(mod.exports); } catch { /* an export that won't list itself */ }
+          for (const key of keys) {
+            if (exact) return;
+            if (key !== 'default') weigh(() => mod.exports[key]);
           }
         }
       }]);
       chunks.pop();
     } catch { /* webpack shape changed */ }
-    return token;
+    return exact || likely;
+  }
+
+  // Found once and kept. The store itself is asked every time, so an account switched in place shows.
+  let authStore = null;
+
+  function readLiveToken() {
+    try {
+      if (!authStore) authStore = findAuthStore();
+      const token = authStore ? authStore.getToken() : null;
+      return isLogin(token) ? token : null;
+    } catch {
+      authStore = null;
+      return null;
+    }
   }
 
   function currentToken() {
-    const token = readStoredToken() || readWebpackToken();
-    return typeof token === 'string' && token ? token : null;
+    return readLiveToken() || readStoredToken();
   }
 
   function getToken() {

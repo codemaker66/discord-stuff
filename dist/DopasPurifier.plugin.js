@@ -2,12 +2,12 @@
  * @name DopasPurifier
  * @author Bardo & Dopa
  * @description Cute bulk message purifier for Discord~ ✨ Wipe your own messages from any DM, group or server.
- * @version 4.2.0
+ * @version 4.2.1
  * @website https://codemaker66.github.io/discord-stuff/
  * @source https://github.com/codemaker66/discord-stuff
  */
 
-const VERSION = '4.2.0';
+const VERSION = '4.2.1';
 // BetterDiscord only updates plugins from its own store, and this one isn't listed there.
 const PLUGIN_URL = 'https://raw.githubusercontent.com/codemaker66/discord-stuff/main/dist/DopasPurifier.plugin.js';
 
@@ -97,16 +97,34 @@ function createPurifier() {
   // token: what requests use. boundToken: the token `me`, guilds and counts belong to.
   const session = { token: null, boundToken: null, me: null, guilds: null };
 
-  // Discord deletes window.localStorage at startup, so read it through a fresh
-  // same-origin iframe; if the app has lifted it out of storage, ask Discord's own
-  // auth store via webpack. Never fire lifecycle events on Discord's window.
+  // The login comes from Discord's own auth store first: it is the account this window is using
+  // right now, which storage (shared by every Discord tab) may not be, and in the Discord app it is
+  // the only place the login can be read. Storage is the fallback, for a script that runs where
+  // Discord's modules can't be seen. Never fire lifecycle events on Discord's window.
+
+  // A login as Discord issues them: url-safe base64 parts joined by dots. The Discord app keeps a
+  // scrambled copy in storage ('dQw4w9WgXcQ:…', which only the app can open): that is not one, so it
+  // is never sent anywhere.
+  const isLogin = (t) => typeof t === 'string' && /^[\w-]+(?:\.[\w-]+)+$/.test(t);
+
+  // A login's first part is its account's id in base64: what tells the auth store from a look-alike.
+  function loginNames(token, id) {
+    try {
+      return atob(token.split('.')[0].replace(/-/g, '+').replace(/_/g, '/')) === String(id);
+    } catch {
+      return false;
+    }
+  }
+
+  // Discord deletes window.localStorage at startup, so storage is read through a fresh same-origin iframe.
   function readStoredToken() {
     const frame = document.createElement('iframe');
     frame.style.display = 'none';
     document.body.appendChild(frame);
     try {
       const raw = frame.contentWindow.localStorage.getItem('token');
-      return raw ? JSON.parse(raw) : null;
+      const token = raw ? JSON.parse(raw) : null;
+      return isLogin(token) ? token : null;
     } catch {
       return null;
     } finally {
@@ -114,31 +132,64 @@ function createPurifier() {
     }
   }
 
-  function readWebpackToken() {
+  // Discord's auth store, among webpack's loaded modules: the one that answers getToken(), getId()
+  // and isAuthenticated(). Other modules have a getToken() of their own, so that alone is not it.
+  // Today it is a module's default export. Discord's bundler picks those names and the app loads
+  // the bundle fresh from the network, so when it is not there every other export is looked at too.
+  function findAuthStore() {
     const chunks = window.webpackChunkdiscord_app;
     if (!chunks || typeof chunks.push !== 'function') return null;
-    let token = null;
+    let exact = null; // its login names its own id
+    let likely = null; // shaped like the store, and holding a login
+    const weigh = (read) => {
+      try {
+        const store = read();
+        if (!store || typeof store.getToken !== 'function' || typeof store.getId !== 'function' || typeof store.isAuthenticated !== 'function') return;
+        const token = store.getToken();
+        if (!isLogin(token)) return;
+        if (loginNames(token, store.getId())) exact = store;
+        else if (!likely) likely = store;
+      } catch { /* a module still loading, or not the auth store */ }
+    };
+    const holdsExports = (mod) => !!mod && !!mod.exports && (typeof mod.exports === 'object' || typeof mod.exports === 'function');
     try {
       chunks.push([[Symbol('dopa')], {}, (req) => {
-        for (const mod of Object.values(req.c || {})) {
-          const exp = mod && mod.exports;
-          for (const candidate of [exp && exp.default, exp]) {
-            if (!candidate || typeof candidate.getToken !== 'function') continue;
-            try {
-              const t = candidate.getToken();
-              if (typeof t === 'string' && t) { token = t; return; }
-            } catch { /* not the auth store */ }
+        const mods = Object.values(req.c || {}).filter(holdsExports);
+        for (const mod of mods) {
+          if (exact) return;
+          weigh(() => mod.exports.default);
+          if (!exact) weigh(() => mod.exports);
+        }
+        for (const mod of mods) {
+          let keys = [];
+          try { keys = Object.keys(mod.exports); } catch { /* an export that won't list itself */ }
+          for (const key of keys) {
+            if (exact) return;
+            if (key !== 'default') weigh(() => mod.exports[key]);
           }
         }
       }]);
       chunks.pop();
     } catch { /* webpack shape changed */ }
-    return token;
+    return exact || likely;
+  }
+
+  // Found once and kept. The store itself is asked every time, so an account switched in place shows.
+  let authStore = null;
+
+  function readLiveToken() {
+    try {
+      if (!authStore) authStore = findAuthStore();
+      const token = authStore ? authStore.getToken() : null;
+      return isLogin(token) ? token : null;
+    } catch {
+      authStore = null;
+      return null;
+    }
   }
 
   function currentToken() {
-    const token = readStoredToken() || readWebpackToken();
-    return typeof token === 'string' && token ? token : null;
+    return readLiveToken() || readStoredToken();
   }
 
   function getToken() {
