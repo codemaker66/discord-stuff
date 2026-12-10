@@ -13,7 +13,8 @@ That page works out which browser you're on, walks you through the two-minute se
 and ticks itself off once the purifier is installed.
 
 **Use the Discord app on Windows 10/11?**
-[Download `DopasPurifierSetup.exe`](https://github.com/codemaker66/discord-stuff/releases/latest/download/DopasPurifierSetup.exe) —
+[Download `DopasPurifierSetup.zip`](https://github.com/codemaker66/discord-stuff/releases/latest/download/DopasPurifierSetup.zip),
+open it and run the app inside —
 it sets up Vencord, a popular Discord mod, with the purifier built in, keeps your settings, and
 uninstalls from the same app. If Windows says it protected your PC, press **More info**, then
 **Run anyway**. Client mods are against Discord's terms, so use it at your own discretion.

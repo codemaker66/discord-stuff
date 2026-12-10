@@ -332,15 +332,15 @@
       <div>
         <p class="app-other" data-role="app-other" hidden><b>Windows only for now~</b> On a Mac or Linux, use Discord in your browser instead: same account, same chats. <a href="#install">The setup is up there ♡</a></p>
         <div class="app-get" data-role="app-get">
-          <a class="btn btn-primary btn-lg" data-role="app-link" href="https://github.com/codemaker66/discord-stuff/releases/latest/download/DopasPurifierSetup.exe">
+          <a class="btn btn-primary btn-lg" data-role="app-link" href="https://github.com/codemaker66/discord-stuff/releases/latest/download/DopasPurifierSetup.zip">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>
             <span>Get it for the Discord app</span>
           </a>
           <p class="app-meta"><b>Windows 10/11</b> · free · no admin needed</p>
         </div>
         <ol class="app-steps" data-role="app-steps">
-          <li data-app-step="download"><b>Download</b><span>One small file, <b>DopasPurifierSetup.exe</b>.</span></li>
-          <li data-app-step="run"><b>Run it</b><span>Open it from your downloads. If Windows asks first, the blue box shows what to press ✨</span></li>
+          <li data-app-step="download"><b>Download</b><span>One small file, <b>DopasPurifierSetup.zip</b>.</span></li>
+          <li data-app-step="run"><b>Run it</b><span>Open the zip and double-click <b>DopasPurifierSetup.exe</b> inside. If Windows asks first, the blue box shows what to press ✨</span></li>
           <li data-app-step="done"><b>Discord reopens with the Purifier</b><span>Look top-right for the panel, open any chat, then Purify.</span></li>
         </ol>
       </div>
@@ -574,7 +574,7 @@
   // ── The Discord app (Windows) ──
   // Windows gets it first: the hero's rose button is the download and the app section leads the page.
   // Anywhere else the section waits after the browser steps and says it's Windows only for now.
-  const APP_URL = 'https://github.com/codemaker66/discord-stuff/releases/latest/download/DopasPurifierSetup.exe';
+  const APP_URL = 'https://github.com/codemaker66/discord-stuff/releases/latest/download/DopasPurifierSetup.zip';
   const WINDOWS = !PHONE && /Windows NT/.test(navigator.userAgent);
   const APP_GOT = 'dopa-app';
   const appSection = $('#app');

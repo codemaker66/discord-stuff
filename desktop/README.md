@@ -1,12 +1,13 @@
 # The desktop release
 
-Friends get one file, **DopasPurifierSetup.exe**, from this stable link:
+Friends get one file, **DopasPurifierSetup.zip**, from this stable link:
 
-https://github.com/codemaker66/discord-stuff/releases/latest/download/DopasPurifierSetup.exe
+https://github.com/codemaker66/discord-stuff/releases/latest/download/DopasPurifierSetup.zip
 
-The installer puts Vencord into their Discord app, with the purifier built in as a Vencord
-userplugin, and the purifier switches itself on. After that, their Vencord updates itself from this
-repository's releases, the same way official Vencord updates from Vendicated's.
+They open it and run the **DopasPurifierSetup.exe** inside. That installer puts Vencord into their
+Discord app, with the purifier built in as a Vencord userplugin, and the purifier switches itself
+on. After that, their Vencord updates itself from this repository's releases, the same way official
+Vencord updates from Vendicated's.
 
 | File | What it does |
 | --- | --- |
@@ -15,7 +16,7 @@ repository's releases, the same way official Vencord updates from Vendicated's.
 | `release.mjs` | Publishes one GitHub release with everything in it. |
 | `release-order.mjs` | Tells `release.mjs` whether a commit may become the latest release (never one the latest already contains), and whether friends' copies would see it (only a commit that `main` holds). Tested by `node --test desktop/release-order.test.mjs`. |
 | `RELEASE_NOTES.md` | The release notes template (`{{VERSION}}`, `{{VENCORD}}`, `{{HASH}}`, `{{DATE}}`). |
-| `installer/` | The installer app (Tauri v2), built to `installer/dist-exe/DopasPurifierSetup.exe`. |
+| `installer/` | The installer app (Tauri v2), built to `installer/dist-exe/DopasPurifierSetup.exe` and the `DopasPurifierSetup.zip` that holds it. |
 | `../.github/workflows/desktop.yml` | Runs all of the above on GitHub Actions. |
 
 ## What a release holds
@@ -24,13 +25,49 @@ repository's releases, the same way official Vencord updates from Vendicated's.
 - Title `Dopa's Discord Purifier <version> for the Discord app · Vencord <label> · <hash>`.
 - `patcher.js`, `preload.js`, `renderer.js` and `renderer.css`, with their `.map` and `.LEGAL.txt`
   files. This is Vencord's standalone build with the purifier inside.
-- `DopasPurifierSetup.exe`, the installer. It is exactly 6,986,666 bytes, which reads 6.66 MB
-  (see `installer/README.md`).
+- `DopasPurifierSetup.zip`, the download: the installer inside, uncompressed. It is exactly
+  6,986,666 bytes, which reads 6.66 MB (see `installer/README.md`).
+- `DopasPurifierSetup.exe`, the same installer on its own, so older links to it keep working.
 - `build.json`: `{"purifier": "4.2.0", "vencord": "v1.15.16", "hash": "1a2b3c4", "builtAt": "<ISO time>"}`.
 - `SHA256SUMS.txt`, with one `<sha256>  <name>` line for every other file. Check them with `sha256sum -c SHA256SUMS.txt`.
 
 `<version>` is `package.json`'s version. `<hash>` is the first 7 characters of the commit
 being released from this repository. `<label>` comes from `vencord.json`.
+
+## Why the download is a zip, and an uncompressed one
+
+Measured on 10 Dec 2026 on Windows 11, with fresh browser profiles, downloading from a release of
+this repository. The same installer was inside every file.
+
+| Download | Edge 158 | Chrome 158 | Brave 159 | Firefox 159 |
+| --- | --- | --- | --- | --- |
+| The bare `.exe` | held: stays `Unconfirmed <number>.crdownload` | saved | saved | saved |
+| Zip, uncompressed | saved, no warning | saved | saved | saved |
+| Zip, compressed | "Couldn't download - Virus detected" | removed | not run | not run |
+
+- **Edge holds a bare `.exe`** from a small unsigned project: "DopasPurifierSetup.exe isn't commonly
+  downloaded. Make sure you trust DopasPurifierSetup.exe before you open it." Until **Keep** is
+  pressed on `edge://downloads`, the finished file sits in Downloads under that placeholder name,
+  and double-clicking it gives Windows' "pick an app" list. A friend reported exactly that. Edge is
+  what Windows opens links with by default, and every release has a new installer, so it never
+  becomes "commonly downloaded".
+- **An uncompressed zip is not held.** Explorer opens it, and a double-click on the `.exe` inside
+  starts the installer. There is one file in the zip, so Windows shows no "extract first" box.
+- **A compressed zip is flagged by Windows Defender** as `Trojan:Script/Wacatac.B!ml` on download, in
+  Edge and in Chrome. `!ml` marks a machine-learning guess, not a known signature: the uncompressed
+  zip and the bare `.exe` hold the identical program and pass. So `installer/scripts/zip-exe.mjs`
+  stores the file as it is, and `release.mjs` refuses a zip whose entry is compressed, damaged, or
+  not the `.exe` being released.
+
+Windows' own check still applies when the installer starts. On a PC that has never run that build,
+a double-click on the `.exe` inside the downloaded zip brings up "Windows protected your PC":
+**More info**, then **Run anyway** (measured the same day; a build the PC has already run starts
+without the box). The release notes tell friends what to press. Only signing the installer would
+remove that box and settle Defender's guesses.
+
+To measure again, download the published file in the real browsers with fresh profiles, and look at
+what lands in the download folder. A local file, or a download driven by Playwright, proves nothing:
+both skip the checks that matter.
 
 ## How CI releases
 
@@ -94,6 +131,9 @@ node desktop/release.mjs --out desktop/out --exe desktop/installer/dist-exe/Dopa
   build's hash, and an existing tag. It releases nothing when the latest desktop release already
   contains the commit (compared on GitHub, so a shallow clone is fine), and refuses when it
   cannot find out. It checks afterwards that `releases/latest` is the new release.
+- `release.mjs` takes `DopasPurifierSetup.zip` from beside `--exe` (or from `--zip`); `npm run
+  build:exe` writes the two together. It refuses a zip that is compressed, damaged, or holds another
+  build's `.exe`.
 - `release.mjs` also refuses a commit that main does not hold, and says how many commits are
   missing there. `--allow-unmerged` releases it anyway, for a build that only people who run the
   installer should get; `--dry-run` shows which of the two a real run would do.

@@ -3,6 +3,7 @@
 // into --out, plus the installer.
 //
 //   node desktop/release.mjs --out <dir> --exe <path to DopasPurifierSetup.exe>
+//       [--zip <path>]          the download, DopasPurifierSetup.zip; default: beside --exe
 //       [--repo <owner/repo>]   default: $GITHUB_REPOSITORY, else package.json's purifier.repo
 //       [--target <full sha>]   the commit to tag; default: HEAD when it is the build's hash
 //       [--notes <file>]        default: desktop/RELEASE_NOTES.md
@@ -19,6 +20,10 @@
 // SHA256SUMS.txt is recomputed over every asset, the installer included. A real run needs the gh
 // CLI, signed in. A commit that the latest desktop release already contains is not released
 // (exit 0). Both rules are in release-order.mjs.
+//
+// The download friends get is DopasPurifierSetup.zip, which npm run build:exe writes beside the
+// .exe. It must hold exactly that .exe, uncompressed, and is refused otherwise: Edge holds a bare
+// .exe back, and Windows Defender flags a compressed zip (installer/scripts/zip-exe.mjs).
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -26,11 +31,13 @@ import { spawnSync } from 'node:child_process';
 import { parseArgs } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { releaseOrder, onDefaultBranch } from './release-order.mjs';
+import { readOneFileZip } from './installer/scripts/zip-exe.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.join(here, '..');
 const VENCORD_FILES = ['patcher.js', 'preload.js', 'renderer.js', 'renderer.css'];
 const EXE_NAME = 'DopasPurifierSetup.exe';
+const ZIP_NAME = 'DopasPurifierSetup.zip';
 const PLACEHOLDERS = ['VERSION', 'VENCORD', 'HASH', 'DATE'];
 
 const fail = (msg) => {
@@ -42,6 +49,7 @@ const { values: args } = parseArgs({
   options: {
     out: { type: 'string' },
     exe: { type: 'string' },
+    zip: { type: 'string' },
     repo: { type: 'string' },
     target: { type: 'string' },
     notes: { type: 'string' },
@@ -63,6 +71,7 @@ const problem = (msg) => (dry ? console.warn(`! ${msg}`) : fail(msg));
 for (const k of ['out', 'exe']) if (!args[k]) fail(`--${k} is required (see --help)`);
 const out = path.resolve(args.out);
 const exe = path.resolve(args.exe);
+const zipFile = path.resolve(args.zip || path.join(path.dirname(exe), ZIP_NAME));
 const readJson = (p) => JSON.parse(fs.readFileSync(p, 'utf8'));
 const sha256 = (file) => crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
 const quote = (a) => (/^[\w@%+=:,./\\-]+$/.test(a) ? a : `'${a.replace(/'/g, `'\\''`)}'`);
@@ -113,17 +122,34 @@ if (title.slice(title.lastIndexOf(' ') + 1) !== hash) fail('the release title do
 
 if (!fs.existsSync(exe)) problem(`${exe} is missing: build it with npm run build:exe in desktop/installer`);
 else if (fs.readFileSync(exe).subarray(0, 2).toString('latin1') !== 'MZ') fail(`${exe} is not a Windows executable`);
-const exeInOut = path.join(out, EXE_NAME);
+
+// The download friends get is the zip. It must hold exactly this .exe, and hold it uncompressed:
+// Windows Defender took a compressed zip of the installer for a trojan when it was downloaded,
+// while the uncompressed one and the bare .exe passed (installer/scripts/zip-exe.mjs).
+if (!fs.existsSync(zipFile)) problem(`${zipFile} is missing: npm run build:exe in desktop/installer writes it beside the .exe`);
+else if (fs.existsSync(exe)) {
+  let inZip = null;
+  try { inZip = readOneFileZip(fs.readFileSync(zipFile)); } catch (e) { problem(`${zipFile}: ${e.message}`); }
+  if (inZip && inZip.name !== EXE_NAME) problem(`${zipFile} holds "${inZip.name}", not ${EXE_NAME}`);
+  else if (inZip && inZip.method !== 0) problem(`${zipFile} holds ${EXE_NAME} compressed (zip method ${inZip.method}). It must go in as it is: the compressed zip is what Windows Defender flagged`);
+  else if (inZip && !inZip.crcOk) problem(`${zipFile} is damaged: the ${EXE_NAME} inside fails the zip's own checksum`);
+  else if (inZip && !inZip.data.equals(fs.readFileSync(exe))) problem(`${zipFile} holds a different ${EXE_NAME} than ${exe}: build the two together with npm run build:exe`);
+}
+
 const samePath = (a, b) => (process.platform === 'win32' ? a.toLowerCase() === b.toLowerCase() : a === b);
-if (!dry && !samePath(exe, exeInOut)) fs.copyFileSync(exe, exeInOut);
+const given = { [EXE_NAME]: exe, [ZIP_NAME]: zipFile };
+for (const [name, from] of Object.entries(given)) {
+  if (!dry && fs.existsSync(from) && !samePath(from, path.join(out, name))) fs.copyFileSync(from, path.join(out, name));
+}
 
 const vencordAssets = fs.readdirSync(out, { withFileTypes: true })
   .filter((e) => e.isFile() && VENCORD_FILES.some((p) => e.name.startsWith(p))).map((e) => e.name);
-const assets = [...vencordAssets, 'build.json', EXE_NAME].sort();
-const source = (name) => (name === EXE_NAME && dry ? exe : path.join(out, name));
+const assets = [...vencordAssets, 'build.json', EXE_NAME, ZIP_NAME].sort();
+// A dry run copies nothing, so it reads the installer and its zip from where they were given.
+const source = (name) => (dry && given[name] ? given[name] : path.join(out, name));
 const sums = assets.filter((n) => fs.existsSync(source(n))).map((n) => `${sha256(source(n))}  ${n}\n`).join('');
 if (!dry) fs.writeFileSync(path.join(out, 'SHA256SUMS.txt'), sums);
-const exeSum = /^([0-9a-f]{64}) {2}DopasPurifierSetup\.exe$/m.exec(sums)?.[1] ?? '(installer missing)';
+const sumOf = (name) => sums.split('\n').find((l) => l.endsWith(`  ${name}`))?.slice(0, 64) ?? '(missing)';
 
 // ---------------------------------------------------------------------------------------------
 // Release notes: desktop/RELEASE_NOTES.md with its placeholders filled, plus a source footer
@@ -153,7 +179,8 @@ const vencordTree = `https://github.com/${pin.vencord.repo}/tree/${pin.vencord.r
 const ourTree = `https://github.com/${repo}/tree/${target || hash}`;
 notes = `${notes.trimEnd()}\n\n---\n\n<sub>Source: [${pin.vencord.repo}@${pin.vencord.ref.slice(0, 7)}](${vencordTree}) ` +
   `(Vencord ${label}, GPL-3.0-or-later) with the purifier from [${repo}@${hash}](${ourTree}) built in as a userplugin. ` +
-  `SHA-256 of ${EXE_NAME}: \`${exeSum}\`. Every file's checksum is in SHA256SUMS.txt.</sub>\n`;
+  `SHA-256 of ${ZIP_NAME}: \`${sumOf(ZIP_NAME)}\`, and of the ${EXE_NAME} inside it: \`${sumOf(EXE_NAME)}\`. ` +
+  `Every file's checksum is in SHA256SUMS.txt.</sub>\n`;
 if (build.vencord !== pin.vencord.label) console.warn(`! build.json says Vencord ${build.vencord}, but desktop/vencord.json pins ${pin.vencord.label}`);
 const notesFile = path.join(out, 'release-notes.md');
 if (!dry) fs.writeFileSync(notesFile, notes);
@@ -218,7 +245,7 @@ if (r.error || r.status !== 0) fail(`gh release create failed (${r.error?.messag
 const latest = capture('gh', ['api', `repos/${repo}/releases/latest`, '--jq', '.name']);
 if (!latest.ok || latest.out !== title) console.warn(`! releases/latest is "${latest.out}", not this release: friends' updaters will not see it`);
 const releaseUrl = `https://github.com/${repo}/releases/tag/${tag}`;
-const friendsLink = `https://github.com/${repo}/releases/latest/download/${EXE_NAME}`;
+const friendsLink = `https://github.com/${repo}/releases/latest/download/${ZIP_NAME}`;
 console.log(`\nReleased: ${releaseUrl}`);
 console.log(`Friends' link: ${friendsLink}`);
 if (process.env.GITHUB_STEP_SUMMARY) {
