@@ -8,7 +8,7 @@ touches lives in the user's own profile.
 desktop/installer/
 ├─ package.json          @tauri-apps/cli (exact pin), playwright, the scripts below
 ├─ preview.mjs           screenshots every mock scenario of the UI (1x and 2x) into screens/
-├─ scripts/build-exe.mjs builds the release exe, copies it to dist-exe/ and pads it (pad-exe.mjs)
+├─ scripts/build-exe.mjs builds the release exe into dist-exe/, pads it (pad-exe.mjs), zips it (zip-exe.mjs)
 ├─ scripts/make-icon.py  the 1024px app icon (rounded tile on a transparent canvas)
 ├─ ui/                   the window: static HTML/CSS/JS, no bundler
 │  ├─ index.html  styles.css  app.js
@@ -26,31 +26,38 @@ desktop/installer/
 ```sh
 cd desktop/installer
 npm ci
-npm run build:exe        # -> dist-exe/DopasPurifierSetup.exe (exactly 6,986,666 bytes: reads 6.66 MB)
+npm run build:exe        # -> dist-exe/DopasPurifierSetup.zip  the download (exactly 6,986,666 bytes: reads 6.66 MB)
+                         #    dist-exe/DopasPurifierSetup.exe  the installer inside it
 ```
 
 `build:exe` runs `npx tauri build --no-bundle` (no MSI/NSIS), copies the exe from
-`$CARGO_TARGET_DIR/release` (or `src-tauri/target/release`) to `dist-exe/`, pads that copy to its exact
-size and prints the size and SHA-256.
+`$CARGO_TARGET_DIR/release` (or `src-tauri/target/release`) to `dist-exe/`, pads that copy, wraps it in
+the zip friends download, and prints both sizes and SHA-256s.
 Needs Rust (stable, MSVC) and Node 22. On this PC set `CARGO_TARGET_DIR=E:/claude/cargo-target/dopa-installer`.
 
-### Why the exe is exactly 6,986,666 bytes
+### Why the download is exactly 6,986,666 bytes
 
 So that it reads **6.66 MB**. Windows, GitHub's release page and Discord all count 1 MB as 1,048,576
 bytes; Windows cuts the figure off after two decimals and the other two round it, so a file reads
 6.66 MB in all three from 6,983,517 to 6,988,759 bytes. 6,986,666 is in that range and ends in 666:
 Properties says "6.66 MB (6,986,666 bytes)".
 
+- The download is `DopasPurifierSetup.zip`, which holds the `.exe` uncompressed. `scripts/zip-exe.mjs`
+  writes it; [`../README.md`](../README.md#why-the-download-is-a-zip-and-an-uncompressed-one) says why
+  a zip, and why uncompressed. A zip with one stored file is that file plus 142 bytes of headers, so
+  the `.exe` is padded to 6,986,524 bytes and the zip comes out at exactly 6,986,666. The `.exe`
+  reads 6.66 MB as well.
 - The program builds at about 6.0 MB (`opt-level = "z"` in `src-tauri/Cargo.toml`), which leaves
   about a megabyte of room for newer compilers and crates.
-- `scripts/pad-exe.mjs` then appends the difference after the end of the program: a plain-text note
+- `scripts/pad-exe.mjs` appends the difference after the end of the program: a plain-text note
   saying what the padding is, then zeros. Windows loads what the file's headers describe and reads
   nothing past it, so the program is byte for byte what cargo built.
-- A build that is already bigger than the target is left unpadded with a warning, so a release is
-  never held up for this. `npm run build:exe -- --strict-size` makes that an error instead; the
-  `installer` workflow runs it on every pull request that touches this folder and keeps the exe it
-  built as an artifact, so the file can be tried before it ships.
-- The padding is tested by `node --test desktop/installer/scripts/pad-exe.test.mjs`.
+- A build that is already too big is left unpadded with a warning, so a release is never held up
+  for this. `npm run build:exe -- --strict-size` makes that an error instead; the `installer`
+  workflow runs it on every pull request that touches this folder and keeps the zip and the exe it
+  built as an artifact, so the files can be tried before they ship.
+- The padding and the zip are tested by
+  `node --test desktop/installer/scripts/pad-exe.test.mjs desktop/installer/scripts/zip-exe.test.mjs`.
 
 ## Test
 

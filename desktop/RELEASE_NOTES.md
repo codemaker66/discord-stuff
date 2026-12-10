@@ -1,11 +1,11 @@
 <p align="center">
-  <a href="https://github.com/codemaker66/discord-stuff/releases/latest/download/DopasPurifierSetup.exe">
+  <a href="https://github.com/codemaker66/discord-stuff/releases/latest/download/DopasPurifierSetup.zip">
     <img src="https://raw.githubusercontent.com/codemaker66/discord-stuff/desktop-v{{VERSION}}-{{HASH}}/docs/img/share-desktop.png" alt="Dopa's Discord Purifier, now in the Discord app: one download for Windows" width="820">
   </a>
 </p>
 
 <h2 align="center">
-  <a href="https://github.com/codemaker66/discord-stuff/releases/latest/download/DopasPurifierSetup.exe">⬇&nbsp; Download DopasPurifierSetup.exe</a>
+  <a href="https://github.com/codemaker66/discord-stuff/releases/latest/download/DopasPurifierSetup.zip">⬇&nbsp; Download DopasPurifierSetup.zip</a>
 </h2>
 
 <p align="center">
@@ -17,14 +17,18 @@
 
 ### Three tiny steps
 
-1. **Download** `DopasPurifierSetup.exe` with the link above.
-2. **Run it** from your downloads.
+1. **Download** `DopasPurifierSetup.zip` with the link above.
+2. **Open it** and double-click **DopasPurifierSetup.exe** inside.
 3. **Discord reopens with the Purifier.** Look top-right for the panel, open any chat, then press **Purify** ✨
 
 > [!NOTE]
 > **If Windows says “Windows protected your PC”**, that's Microsoft Defender SmartScreen meeting a new app for the
 > first time. It doesn't mean anything was found. Press **More info**, then **Run anyway**.
 > Want to check the file first? Its SHA-256 is in `SHA256SUMS.txt` below.
+
+<sub>Why a zip? Microsoft Edge holds back a plain <code>.exe</code> from a small project and leaves a file in your
+downloads that Windows can't open. Inside a zip the same app arrives normally. The plain <code>.exe</code> is still in the
+files below.</sub>
 
 ### What it installs and changes
 
@@ -39,7 +43,7 @@
 
 ### How to uninstall
 
-Run `DopasPurifierSetup.exe` again and press **Uninstall**. Discord goes back to plain.
+Open the zip again, run `DopasPurifierSetup.exe` and press **Uninstall**. Discord goes back to plain.
 
 ### An honest note
 
@@ -53,13 +57,14 @@ purge. Use it at your own discretion.
 <summary><b>Checksums</b></summary>
 
 Every other file in this release is listed in **`SHA256SUMS.txt`**, one `<sha256>  <file name>` line each.
-To check the installer in PowerShell:
+To check the download in PowerShell:
 
 ```powershell
-(Get-FileHash .\DopasPurifierSetup.exe -Algorithm SHA256).Hash.ToLower()
+(Get-FileHash .\DopasPurifierSetup.zip -Algorithm SHA256).Hash.ToLower()
 ```
 
-The result should match the `DopasPurifierSetup.exe` line in `SHA256SUMS.txt`.
+The result should match the `DopasPurifierSetup.zip` line in `SHA256SUMS.txt`. The `DopasPurifierSetup.exe`
+inside the zip has its own line there, and is the same file as the plain `.exe` in this release.
 `build.json` records what this build is: Purifier `{{VERSION}}`, Vencord `{{VENCORD}}`, commit `{{HASH}}`.
 
 </details>

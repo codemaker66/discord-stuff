@@ -17,7 +17,15 @@ function fakeExe(size) {
   return { file, bytes, done: () => fs.rmSync(dir, { recursive: true, force: true }) };
 }
 
-test('the size the installer is padded to reads 6.66 MB wherever a friend looks', () => {
+test('padding has to be told a size, and touches nothing when it is not', () => {
+  const exe = fakeExe(100);
+  try {
+    assert.throws(() => padExe(exe.file), /needs a size/);
+    assert.ok(fs.readFileSync(exe.file).equals(exe.bytes));
+  } finally { exe.done(); }
+});
+
+test('the size of the download reads 6.66 MB wherever a friend looks', () => {
   assert.deepEqual(readsAs(TARGET_BYTES), { windows: '6.66 MB', github: '6.66 MB' });
   // The edges, so a change of the number cannot quietly stop it reading 6.66.
   assert.equal(readsAs(6_983_516).windows, '6.65 MB', 'Windows cuts the digits off, it does not round');

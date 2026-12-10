@@ -135,7 +135,8 @@ jobs:
           path: desktop/out
           if-no-files-found: error
 
-  # The installer friends download: desktop/installer, a Tauri v2 app built to a single exe.
+  # The installer: desktop/installer, a Tauri v2 app built to a single exe, and the zip holding it,
+  # which is the file friends download.
   installer:
     needs: sync
     if: ${{ !cancelled() && !failure() && (github.event_name == 'push' || needs.sync.outputs.release == 'true') }}
@@ -162,10 +163,13 @@ jobs:
           cache-dependency-path: desktop/installer/package-lock.json
       - run: npm ci
       - run: npm run build:exe
+      # The .exe, and the zip friends download, which holds it uncompressed (scripts/zip-exe.mjs).
       - uses: actions/upload-artifact@v7
         with:
           name: installer
-          path: desktop/installer/dist-exe/DopasPurifierSetup.exe
+          path: |
+            desktop/installer/dist-exe/DopasPurifierSetup.exe
+            desktop/installer/dist-exe/DopasPurifierSetup.zip
           if-no-files-found: error
 
   # One release with everything: the Vencord files, build.json, the installer and SHA256SUMS.txt.
