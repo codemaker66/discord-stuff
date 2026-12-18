@@ -1,8 +1,8 @@
 {
   "vencord": {
     "repo": "Vendicated/Vencord",
-    "ref": "a27255465f7c22389c6347a666dce4d70153e520",
-    "label": "v1.15.22+a272554"
+    "ref": "69557744dcd57933f60172bb725d8967eb2b1b9f",
+    "label": "v1.15.22+6955774"
   },
   "installer": {
     "repo": "Vencord/Installer",
